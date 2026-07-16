@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบเช็คชื่อเข้าเรียนอัจฉริยะ (Google Sheet Cloud Edition)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts (Sarabun & Prompt) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Sarabun:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom Style Sheet -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="min-h-screen flex flex-col text-slate-800">
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-3 pointer-events-none"></div>
+
+    <!-- Main Header -->
+    <header class="bg-indigo-900 text-white shadow-lg border-b border-indigo-950">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-amber-400 text-indigo-950 p-2.5 rounded-xl shadow-md">
+                    <i class="fa-solid fa-graduation-cap text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-wide">ระบบเช็คชื่อเข้าเรียนอัจฉริยะ</h1>
+                    <p class="text-xs text-indigo-200">ระบบบริหารเวลาเรียนผ่านระบบ Google Sheet Cloud</p>
+                </div>
+            </div>
+            
+            <!-- User Area -->
+            <div id="header-user-area" class="flex items-center gap-4 hidden">
+                <button onclick="bootstrap()" class="bg-indigo-800 hover:bg-indigo-700 transition duration-150 text-white text-xs px-3 py-2 rounded-lg flex items-center gap-1">
+                    <i class="fa-solid fa-sync"></i>
+                    <span>รีเฟรชข้อมูล</span>
+                </button>
+                <div class="text-right">
+                    <span id="user-badge" class="inline-block bg-indigo-800 text-indigo-200 text-xs px-2.5 py-1 rounded-full font-medium mb-1"></span>
+                    <h3 id="user-display-name" class="text-sm font-semibold"></h3>
+                </div>
+                <button onclick="logout()" class="bg-rose-500 hover:bg-rose-600 transition-colors duration-200 text-white text-sm font-semibold px-4 py-2 rounded-xl flex items-center gap-2 shadow-sm">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                    <span>ออกจากระบบ</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Content Frame -->
+    <main class="flex-grow max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+
+        <!-- Global Spinner -->
+        <div id="global-loader" class="flex flex-col items-center justify-center py-20">
+            <div class="animate-spin rounded-full h-12 w-12 border-4 border-indigo-600 border-t-transparent mb-4"></div>
+            <p class="text-slate-500 font-medium text-sm">กำลังติดต่อกับ Google Sheets API...</p>
+        </div>
+
+        <!-- LOGIN PORTAL -->
+        <section id="view-login" class="max-w-md mx-auto my-12 bg-white rounded-2xl shadow-xl border border-slate-100 overflow-hidden hidden">
+            <div class="bg-indigo-950 text-white px-6 py-8 text-center relative overflow-hidden">
+                <div class="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-indigo-800/50 via-transparent to-transparent"></div>
+                <i class="fa-solid fa-shield-halved text-5xl text-amber-400 mb-3"></i>
+                <h2 class="text-2xl font-bold">เข้าสู่ระบบเช็คชื่อเข้าเรียน</h2>
+                <p class="text-indigo-200 text-sm mt-1">กรุณาเลือกสิทธิ์และระบุข้อมูลผู้ใช้</p>
+            </div>
+            
+            <!-- Login Level Selection Tabs -->
+            <div class="flex border-b border-slate-100 bg-slate-50">
+                <button id="tab-login-teacher" onclick="switchLoginTab('teacher')" class="w-1/2 py-3.5 text-center font-bold text-sm transition-colors duration-200 border-b-2 border-indigo-600 text-indigo-600">
+                    <i class="fa-solid fa-user-tie mr-2"></i>ครูประจำชั้น
+                </button>
+                <button id="tab-login-admin" onclick="switchLoginTab('admin')" class="w-1/2 py-3.5 text-center font-medium text-sm transition-colors duration-200 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+                    <i class="fa-solid fa-user-gear mr-2"></i>ผู้ดูแลระบบ
+                </button>
+            </div>
+
+            <!-- Login Form -->
+            <form id="login-form" onsubmit="handleLogin(event)" class="p-6 space-y-5">
+                <div>
+                    <label class="block text-sm font-semibold text-slate-600 mb-1.5" for="login-username">ชื่อผู้ใช้งาน (Username)</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                            <i class="fa-regular fa-user"></i>
+                        </span>
+                        <input type="text" id="login-username" required class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 focus:bg-white transition-all duration-200 text-sm outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-slate-600 mb-1.5" for="login-password">รหัสผ่าน (Password)</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                            <i class="fa-solid fa-lock"></i>
+                        </span>
+                        <input type="password" id="login-password" required class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 focus:bg-white transition-all duration-200 text-sm outline-none">
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 active:translate-y-[1px] text-white font-bold rounded-xl shadow-md transition-all duration-150 flex justify-center items-center gap-2">
+                    <span>เข้าสู่ระบบ</span>
+                    <i class="fa-solid fa-arrow-right-to-bracket"></i>
+                </button>
+            </form>
+        </section>
+
+
+        <!-- TEACHER DASHBOARD -->
+        <section id="view-teacher-dashboard" class="space-y-6 hidden">
+            <!-- Metadata Summary -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+                <div class="flex items-center gap-4">
+                    <div class="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
+                        <i class="fa-solid fa-house-user text-2xl"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-400 font-medium">ห้องเรียนที่ดูแล</p>
+                        <h4 id="t-info-class" class="text-lg font-bold text-slate-800">-</h4>
+                    </div>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
+                        <i class="fa-solid fa-user-check text-2xl"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-400 font-medium">อาจารย์ประจำชั้น</p>
+                        <h4 id="t-info-teacher" class="text-lg font-bold text-slate-800">-</h4>
+                    </div>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
+                        <i class="fa-solid fa-users text-2xl"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-400 font-semibold">จำนวนนักเรียนในสังกัด</p>
+                        <h4 id="t-info-students" class="text-lg font-bold text-slate-800">0 คน</h4>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab Switcher Menu -->
+            <div class="border-b border-slate-200 flex flex-wrap gap-2">
+                <button id="tab-btn-checkin" onclick="switchTeacherTab('checkin')" class="px-5 py-3 font-semibold text-sm rounded-t-xl border-b-2 transition-all flex items-center gap-2 text-indigo-600 border-indigo-600">
+                    <i class="fa-solid fa-calendar-check"></i> บันทึกการเข้าเรียน
+                </button>
+                <button id="tab-btn-students" onclick="switchTeacherTab('students')" class="px-5 py-3 font-semibold text-sm rounded-t-xl border-b-2 transition-all flex items-center gap-2 text-slate-500 border-transparent hover:text-indigo-600 hover:border-slate-300">
+                    <i class="fa-solid fa-address-book"></i> จัดการข้อมูลนักเรียน
+                </button>
+                <button id="tab-btn-reports" onclick="switchTeacherTab('reports')" class="px-5 py-3 font-semibold text-sm rounded-t-xl border-b-2 transition-all flex items-center gap-2 text-slate-500 border-transparent hover:text-indigo-600 hover:border-slate-300">
+                    <i class="fa-solid fa-chart-pie"></i> รายงานสถิติชั้นเรียน
+                </button>
+            </div>
+
+            <!-- Tab Content: Attendance -->
+            <div id="teacher-tab-checkin" class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 space-y-6">
+                <!-- Dropdown Select Filters -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">ปีการศึกษา</label>
+                        <select id="checkin-year" onchange="onCheckInFilterChange()" class="w-full bg-white border border-slate-200 rounded-lg p-2 text-sm outline-none focus:ring-1 focus:ring-indigo-500"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">วิชาเรียน</label>
+                        <select id="checkin-subject" onchange="onCheckInFilterChange()" class="w-full bg-white border border-slate-200 rounded-lg p-2 text-sm outline-none focus:ring-1 focus:ring-indigo-500"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">วันที่ต้องการบันทึก</label>
+                        <input type="date" id="checkin-date" onchange="onCheckInFilterChange()" class="w-full bg-white border border-slate-200 rounded-lg p-2 text-sm outline-none focus:ring-1 focus:ring-indigo-500">
+                    </div>
+                </div>
+
+                <!-- Instant Selection Controls -->
+                <div class="flex flex-wrap justify-between items-center gap-3 bg-slate-50 p-3 rounded-xl border border-dashed border-slate-200">
+                    <span class="text-xs font-medium text-slate-500"><i class="fa-solid fa-wand-magic-sparkles text-indigo-500 mr-1"></i> ตัวช่วยเลือกสถานะทั้งหมด:</span>
+                    <div class="flex gap-2">
+                        <button onclick="bulkMark('มา')" class="px-3 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors text-xs font-bold rounded-lg border border-emerald-200">
+                            <i class="fa-solid fa-circle-check mr-1"></i> มาเรียนทุกคน
+                        </button>
+                        <button onclick="bulkMark('สาย')" class="px-3 py-1.5 bg-amber-50 text-amber-700 hover:bg-amber-100 transition-colors text-xs font-bold rounded-lg border border-amber-200">
+                            <i class="fa-solid fa-clock mr-1"></i> สายทุกคน
+                        </button>
+                        <button onclick="bulkMark('ลา')" class="px-3 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors text-xs font-bold rounded-lg border border-blue-200">
+                            <i class="fa-solid fa-bed mr-1"></i> ลาทุกคน
+                        </button>
+                        <button onclick="bulkMark('ขาด')" class="px-3 py-1.5 bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors text-xs font-bold rounded-lg border border-rose-200">
+                            <i class="fa-solid fa-circle-xmark mr-1"></i> ขาดเรียนทุกคน
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Main Log Table -->
+                <div class="overflow-x-auto rounded-xl border border-slate-200">
+                    <table class="w-full min-w-[600px] text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-semibold">
+                                <th class="py-3.5 px-4 text-center w-20">เลขที่</th>
+                                <th class="py-3.5 px-4">ชื่อ - นามสกุล นักเรียน</th>
+                                <th class="py-3.5 px-4 text-center w-96">สถานะการเข้าเรียน</th>
+                            </tr>
+                        </thead>
+                        <tbody id="checkin-list-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+                    </table>
+                </div>
+
+                <div class="flex justify-end pt-2">
+                    <button onclick="saveAttendanceData()" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 transition-colors text-white font-bold rounded-xl shadow-md flex items-center gap-2">
+                        <i class="fa-solid fa-floppy-disk"></i>
+                        <span>บันทึกข้อมูลการเข้าเรียนลง Google Sheet</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tab Content: Student Management -->
+            <div id="teacher-tab-students" class="grid grid-cols-1 lg:grid-cols-3 gap-6 hidden">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 h-fit space-y-4">
+                    <h3 class="font-bold text-base text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-user-plus text-indigo-500"></i>
+                        <span id="student-form-title">เพิ่มนักเรียนใหม่</span>
+                    </h3>
+                    <form id="student-form" onsubmit="handleStudentSubmit(event)" class="space-y-4">
+                        <input type="hidden" id="student-id-field">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">เลขที่</label>
+                            <input type="number" id="student-no-field" required class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-sm outline-none focus:ring-1 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">ชื่อ - นามสกุล</label>
+                            <input type="text" id="student-name-field" required class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-sm outline-none focus:ring-1 focus:ring-indigo-500" placeholder="ตัวอย่าง: เด็กชายสมคิด สดใส">
+                        </div>
+                        
+                        <div class="flex gap-2 pt-2">
+                            <button type="submit" class="w-full py-2 bg-indigo-600 hover:bg-indigo-700 transition-colors text-white font-bold rounded-lg text-sm flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-circle-check"></i>
+                                <span id="student-btn-text">บันทึกข้อมูลนักเรียน</span>
+                            </button>
+                            <button type="button" onclick="resetStudentForm()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 transition-colors text-slate-600 font-bold rounded-lg text-sm">
+                                ยกเลิก
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 lg:col-span-2 space-y-4">
+                    <h3 class="font-bold text-base text-slate-800">รายชื่อนักเรียนในชั้นเรียน</h3>
+                    <div class="overflow-x-auto rounded-xl border border-slate-200">
+                        <table class="w-full min-w-[450px] text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-semibold">
+                                    <th class="py-3 px-4 text-center w-20">เลขที่</th>
+                                    <th class="py-3 px-4">ชื่อ-นามสกุล</th>
+                                    <th class="py-3 px-4 text-right w-32">จัดการ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="student-list-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab Content: Analytics & Reports -->
+            <div id="teacher-tab-reports" class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 space-y-6 hidden">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">ปีการศึกษา</label>
+                        <select id="report-year" onchange="renderTeacherReport()" class="w-full bg-white border border-slate-200 rounded-lg p-2 text-sm outline-none focus:ring-1 focus:ring-indigo-500"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">วิชาประเมินผล</label>
+                        <select id="report-subject" onchange="renderTeacherReport()" class="w-full bg-white border border-slate-200 rounded-lg p-2 text-sm outline-none focus:ring-1 focus:ring-indigo-500"></select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div class="bg-emerald-50 border border-emerald-100 p-4 rounded-xl text-center">
+                        <p class="text-xs text-emerald-600 font-bold uppercase tracking-wider mb-1">จัดเช็คชื่อไปแล้ว</p>
+                        <h4 id="rep-stat-total" class="text-2xl font-bold text-emerald-800">0</h4>
+                    </div>
+                    <div class="bg-indigo-50 border border-indigo-100 p-4 rounded-xl text-center">
+                        <p class="text-xs text-indigo-600 font-bold uppercase tracking-wider mb-1">ชั่วโมงวิชาเรียนผ่านไป</p>
+                        <h4 id="rep-stat-hours" class="text-2xl font-bold text-indigo-800">0 / 40 ชม.</h4>
+                    </div>
+                    <div class="bg-amber-50 border border-amber-100 p-4 rounded-xl text-center">
+                        <p class="text-xs text-amber-600 font-bold uppercase tracking-wider mb-1">สายเฉลี่ยห้องเรียน</p>
+                        <h4 id="rep-stat-late" class="text-2xl font-bold text-amber-800">0 ครั้ง</h4>
+                    </div>
+                    <div class="bg-indigo-900 text-white p-4 rounded-xl text-center shadow-md">
+                        <p class="text-xs text-indigo-200 font-bold uppercase tracking-wider mb-1">เปอร์เซ็นต์การมาเรียน</p>
+                        <h4 id="rep-stat-percent" class="text-2xl font-bold">0%</h4>
+                    </div>
+                </div>
+
+                <div class="space-y-4">
+                    <div class="flex justify-between items-center flex-wrap gap-2">
+                        <h3 class="font-bold text-base text-slate-800">สรุปภาพรวมเวลาเรียนรายบุคคล</h3>
+                        <button onclick="exportTeacherPDF()" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 transition-colors text-white text-xs font-bold rounded-lg shadow flex items-center gap-2">
+                            <i class="fa-solid fa-file-pdf"></i>
+                            <span>ออกรายงาน PDF (เปิด New Tab)</span>
+                        </button>
+                    </div>
+
+                    <div class="overflow-x-auto rounded-xl border border-slate-200">
+                        <table class="w-full min-w-[650px] text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs font-semibold">
+                                    <th class="py-3 px-4 text-center w-20">เลขที่</th>
+                                    <th class="py-3 px-4">ชื่อ - นามสกุล</th>
+                                    <th class="py-3 px-4 text-center">มาเรียน (ครั้ง)</th>
+                                    <th class="py-3 px-4 text-center">สาย (ครั้ง)</th>
+                                    <th class="py-3 px-4 text-center">ลา (ครั้ง)</th>
+                                    <th class="py-3 px-4 text-center">ขาดเรียน (ครั้ง)</th>
+                                    <th class="py-3 px-4 text-center font-bold">อัตราเข้าเรียน (%)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="report-table-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+
+        <!-- ADMIN PORTAL -->
+        <section id="view-admin" class="space-y-6 hidden">
+            <!-- Sidebar/Top Navigation Settings Tabs -->
+            <div class="border-b border-slate-200 flex flex-wrap gap-2">
+                <button id="adm-tab-classrooms" onclick="switchAdminTab('classrooms')" class="px-5 py-3 font-semibold text-sm rounded-t-xl border-b-2 transition-all flex items-center gap-2 text-indigo-600 border-indigo-600">
+                    <i class="fa-solid fa-school"></i> จัดการชั้นเรียน & บัญชีครู
+                </button>
+                <button id="adm-tab-subjects" onclick="switchAdminTab('subjects')" class="px-5 py-3 font-semibold text-sm rounded-t-xl border-b-2 transition-all flex items-center gap-2 text-slate-500 border-transparent hover:text-indigo-600 hover:border-slate-300">
+                    <i class="fa-solid fa-book-open"></i> จัดการรายวิชา
+                </button>
+                <button id="adm-tab-years" onclick="switchAdminTab('years')" class="px-5 py-3 font-semibold text-sm rounded-t-xl border-b-2 transition-all flex items-center gap-2 text-slate-500 border-transparent hover:text-indigo-600 hover:border-slate-300">
+                    <i class="fa-regular fa-calendar"></i> ปีการศึกษา
+                </button>
+                <button id="adm-tab-overview" onclick="switchAdminTab('overview')" class="px-5 py-3 font-semibold text-sm rounded-t-xl border-b-2 transition-all flex items-center gap-2 text-slate-500 border-transparent hover:text-indigo-600 hover:border-slate-300">
+                    <i class="fa-solid fa-chart-line"></i> รายงานสถิติส่วนกลาง
+                </button>
+            </div>
+
+            <!-- Admin Action Panel: Classrooms -->
+            <div id="admin-view-classrooms" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 h-fit space-y-4">
+                    <h3 class="font-bold text-base text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-house-medical-circle-exclamation text-indigo-500"></i>
+                        <span id="classroom-form-title">เพิ่ม/แก้ไขข้อมูลห้องเรียน</span>
+                    </h3>
+                    <form id="classroom-form" onsubmit="handleClassroomSubmit(event)" class="space-y-4">
+                        <input type="hidden" id="classroom-id-field">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">ชั้นเรียน (เช่น ม.1/1)</label>
+                            <input type="text" id="classroom-name-field" required class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-sm outline-none focus:ring-1 focus:ring-indigo-500" placeholder="ตัวอย่าง: ม.1/1">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">ชื่ออาจารย์ประจำชั้น</label>
+                            <input type="text" id="classroom-teacher-field" required class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-sm outline-none focus:ring-1 focus:ring-indigo-500" placeholder="ตัวอย่าง: ครูสมพงษ์ เพียรเรียน">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">Username (ใช้สำหรับล็อกอินห้องเรียน)</label>
+                            <input type="text" id="classroom-user-field" required class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-sm outline-none focus:ring-1 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">Password</label>
+                            <input type="text" id="classroom-pass-field" required class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-sm outline-none focus:ring-1 focus:ring-indigo-500">
+                        </div>
+                        
+                        <div class="flex gap-2 pt-2">
+                            <button type="submit" class="w-full py-2 bg-indigo-600 hover:bg-indigo-700 transition-colors text-white font-bold rounded-lg text-sm">
+                                บันทึกข้อมูลชั้นเรียน
+                            </button>
+                            <button type="button" onclick="resetClassroomForm()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 transition-colors text-slate-600 font-bold rounded-lg text-sm">
+                                ยกเลิก
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 lg:col-span-2 space-y-4">
+                    <h3 class="font-bold text-base text-slate-800">ข้อมูลผู้ใช้งาน (ครูประจำชั้น) ทั้งหมด</h3>
+                    <div class="overflow-x-auto rounded-xl border border-slate-200">
+                        <table class="w-full min-w-[550px] text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs font-semibold">
+                                    <th class="py-3 px-4">ชั้นเรียน</th>
+                                    <th class="py-3 px-4">ครูประจำชั้น</th>
+                                    <th class="py-3 px-4">Username / Password</th>
+                                    <th class="py-3 px-4 text-center">นักเรียน</th>
+                                    <th class="py-3 px-4 text-right w-24">จัดการ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="classroom-list-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Admin Action Panel: Subjects -->
+            <div id="admin-view-subjects" class="grid grid-cols-1 lg:grid-cols-3 gap-6 hidden">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 h-fit space-y-4">
+                    <h3 class="font-bold text-base text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-square-plus text-indigo-500"></i>
+                        <span id="subject-form-title">เพิ่ม/แก้ไขรายวิชา</span>
+                    </h3>
+                    <form id="subject-form" onsubmit="handleSubjectSubmit(event)" class="space-y-4">
+                        <input type="hidden" id="subject-id-field">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">รหัสวิชา - ชื่อรายวิชา</label>
+                            <input type="text" id="subject-name-field" required class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-sm outline-none focus:ring-1 focus:ring-indigo-500" placeholder="ตัวอย่าง: ค21101 คณิตศาสตร์">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">จำนวนชั่วโมงเรียนตลอดวิชา</label>
+                            <input type="number" id="subject-hours-field" required class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-sm outline-none focus:ring-1 focus:ring-indigo-500" min="1">
+                        </div>
+                        
+                        <div class="flex gap-2 pt-2">
+                            <button type="submit" class="w-full py-2 bg-indigo-600 hover:bg-indigo-700 transition-colors text-white font-bold rounded-lg text-sm">
+                                บันทึกรายวิชา
+                            </button>
+                            <button type="button" onclick="resetSubjectForm()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 transition-colors text-slate-600 font-bold rounded-lg text-sm">
+                                ยกเลิก
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 lg:col-span-2 space-y-4">
+                    <h3 class="font-bold text-base text-slate-800">รายวิชาทั้งหมดที่เปิดสอน</h3>
+                    <div class="overflow-x-auto rounded-xl border border-slate-200">
+                        <table class="w-full min-w-[400px] text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs font-semibold">
+                                    <th class="py-3 px-4">วิชาเรียน</th>
+                                    <th class="py-3 px-4 text-center">จำนวนชั่วโมงรวม</th>
+                                    <th class="py-3 px-4 text-right w-24">จัดการ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="subject-list-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Admin Action Panel: Years -->
+            <div id="admin-view-years" class="grid grid-cols-1 lg:grid-cols-3 gap-6 hidden">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 h-fit space-y-4">
+                    <h3 class="font-bold text-base text-slate-800 flex items-center gap-2">
+                        <i class="fa-regular fa-square-plus text-indigo-500"></i>
+                        <span id="year-form-title">เพิ่มปีการศึกษา</span>
+                    </h3>
+                    <form id="year-form" onsubmit="handleYearSubmit(event)" class="space-y-4">
+                        <input type="hidden" id="year-id-field">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">ปีการศึกษา (พ.ศ.)</label>
+                            <input type="number" id="year-name-field" required class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-sm outline-none focus:ring-1 focus:ring-indigo-500" placeholder="ตัวอย่าง: 2569" min="2500" max="3000">
+                        </div>
+                        
+                        <div class="flex gap-2 pt-2">
+                            <button type="submit" class="w-full py-2 bg-indigo-600 hover:bg-indigo-700 transition-colors text-white font-bold rounded-lg text-sm">
+                                บันทึกปีการศึกษา
+                            </button>
+                            <button type="button" onclick="resetYearForm()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 transition-colors text-slate-600 font-bold rounded-lg text-sm">
+                                ยกเลิก
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 lg:col-span-2 space-y-4">
+                    <h3 class="font-bold text-base text-slate-800">ปีการศึกษาทั้งหมดในระบบ</h3>
+                    <div class="overflow-x-auto rounded-xl border border-slate-200">
+                        <table class="w-full min-w-[300px] text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs font-semibold">
+                                    <th class="py-3 px-4">ปีการศึกษา</th>
+                                    <th class="py-3 px-4 text-right w-24">จัดการ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="year-list-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Admin Action Panel: Overview Central Reports -->
+            <div id="admin-view-overview" class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 space-y-6 hidden">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">ปีการศึกษา</label>
+                        <select id="overview-year" onchange="renderCentralOverview()" class="w-full bg-white border border-slate-200 rounded-lg p-2 text-sm outline-none focus:ring-1 focus:ring-indigo-500"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">ชั้นเรียน</label>
+                        <select id="overview-class" onchange="renderCentralOverview()" class="w-full bg-white border border-slate-200 rounded-lg p-2 text-sm outline-none focus:ring-1 focus:ring-indigo-500"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">วิชาที่เปิดสอน</label>
+                        <select id="overview-subject" onchange="renderCentralOverview()" class="w-full bg-white border border-slate-200 rounded-lg p-2 text-sm outline-none focus:ring-1 focus:ring-indigo-500"></select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
+                    <div class="p-4 bg-indigo-50 rounded-xl border border-indigo-100">
+                        <span class="text-xs text-indigo-500 font-bold block uppercase tracking-wider mb-1">เช็คชื่อแล้ว (ครั้ง)</span>
+                        <h4 id="central-stat-hours" class="text-xl font-bold text-indigo-950">-</h4>
+                    </div>
+                    <div class="p-4 bg-emerald-50 rounded-xl border border-emerald-100">
+                        <span class="text-xs text-emerald-500 font-bold block uppercase tracking-wider mb-1">เปอร์เซ็นต์เข้าเรียนรวม</span>
+                        <h4 id="central-stat-attendance" class="text-xl font-bold text-emerald-950">-</h4>
+                    </div>
+                    <div class="p-4 bg-rose-50 rounded-xl border border-rose-100">
+                        <span class="text-xs text-rose-500 font-bold block uppercase tracking-wider mb-1">ยอดขาดเรียนสะสม</span>
+                        <h4 id="central-stat-absent" class="text-xl font-bold text-rose-950">-</h4>
+                    </div>
+                </div>
+
+                <div class="space-y-4">
+                    <div class="flex justify-between items-center flex-wrap gap-2">
+                        <h3 class="font-bold text-base text-slate-800">สรุปเวลาเรียนส่งฝ่ายทะเบียน</h3>
+                        <button onclick="exportCentralPDF()" class="px-4 py-2 bg-indigo-900 hover:bg-indigo-950 transition-colors text-white text-xs font-bold rounded-lg shadow flex items-center gap-2">
+                            <i class="fa-solid fa-print"></i>
+                            <span>ออกรายงานสรุปรายชั้นเรียน (เปิด New Tab)</span>
+                        </button>
+                    </div>
+
+                    <div class="overflow-x-auto rounded-xl border border-slate-200">
+                        <table class="w-full min-w-[650px] text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs font-semibold">
+                                    <th class="py-3 px-4 text-center w-20">เลขที่</th>
+                                    <th class="py-3 px-4">นักเรียน</th>
+                                    <th class="py-3 px-4 text-center">มาเรียน (ครั้ง)</th>
+                                    <th class="py-3 px-4 text-center">สาย</th>
+                                    <th class="py-3 px-4 text-center">ลา</th>
+                                    <th class="py-3 px-4 text-center">ขาด</th>
+                                    <th class="py-3 px-4 text-center font-bold">อัตราเข้าเรียนเฉลี่ย</th>
+                                </tr>
+                            </thead>
+                            <tbody id="overview-table-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-slate-900 text-slate-400 border-t border-slate-800 text-center py-6 text-xs mt-12">
+        <div class="max-w-7xl mx-auto px-4">
+            <p>© 2026 ระบบเช็คชื่อเข้าเรียนอัจฉริยะ (Smart Attendance Management - Google Sheet Server). All Rights Reserved.</p>
+            <p class="mt-1 text-slate-600">เชื่อมโยงระบบฐานข้อมูลปลอดภัยด้วย Cloud Google Sheet API</p>
+        </div>
+    </footer>
+
+    <!-- App Logic Operations -->
+    <script src="app.js" defer></script>
+</body>
+</html>
